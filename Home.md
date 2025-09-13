@@ -1,0 +1,1 @@
+This wiki is used for temporary notes and collaborative writing. When a text is ready for reading, it is moved to a better place.
