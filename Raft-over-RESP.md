@@ -1,5 +1,3 @@
-# Raft over RESP
-
 This text compares Raft and Valkey replication with the goal identifying minimal
 changes needed to turn Valkey replication into Raft.
 
