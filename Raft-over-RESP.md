@@ -71,7 +71,7 @@ ordered packet transmission.
 Valkey replication OTOH relies on a ordered packet stream using TCP (or similar
 protocols including Unix socket, RDMA, etc.) so instead of including this information in every replicated command,
 the primary and the replica can send a control commands like REPLCONF whenever
-any of these variables change. It's equivalent. It's still Raft.
+any of these variables change. It's equivalent.
 
 ### Can we use replication offset instead of log entry index?
 
