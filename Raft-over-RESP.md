@@ -84,7 +84,7 @@ The replication offset is calculated by the primary and the replica
 independently by counting bytes.
 
 The primary learns which commands have been ACK'ed by a replica using the
-replica's REPLCONF ACK message. This already works today and it's used by the
+replica's REPLCONF ACK message. This already works today and it's used for trimming the replication buffer and for the
 WAIT command.
 
 The replica doesn't need to send the ACK after every command, but to ensure a
@@ -92,14 +92,18 @@ command is ACK'ed as soon as possible, the replica can send it after reading one
 or more commands from the replication stream, before going back to the event
 loop.
 
-Similarly, Raft's commitIndex can be represented as a replication offset rather
+Similarly, Raft's commitIndex would be represented as a replication offset rather
 than an index. The primary can inform the replicas which commands have been
 committed (acked by a majority of the replicas) by adding a command to the
-replication stream:
+replication stream such as:
 
     REPLCONF COMMIT replication-offset
 
-(Is this enough? Edit this page to comment.)
+Is this enough? Edit this page to comment.
+
+> :thinking: The reasoning feels a bit weak. If there are two leaders at some point in time, such as after a splitbrain scenario, we need to be able to tell term is higher. Replication IDs can't be compared in this way. So maybe we need to introduce a term. Read section "5.4.2 Committing entries from previous terms" in the paper.
+> / Viktor
+
 
 ### Write-ahead log (WAL)
 
