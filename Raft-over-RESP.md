@@ -101,7 +101,7 @@ replication stream such as:
 
 Is this enough? Edit this page to comment.
 
-> :thinking: The reasoning feels a bit weak. If there are two leaders at some point in time, such as after a splitbrain scenario, we need to be able to tell term is higher. Replication IDs can't be compared in this way. So maybe we need to introduce a term. Read section "5.4.2 Committing entries from previous terms" in the paper.
+> :thinking: The reasoning feels a bit weak. If there are two leaders at some point in time, such as after a splitbrain scenario, don't we need to be able to tell which term is higher? Replication IDs can't be compared in this way. So maybe we need to introduce a term. Read section "5.4.2 Committing entries from previous terms" in the paper.
 > / Viktor
 
 
