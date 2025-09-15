@@ -150,9 +150,9 @@ option 2.
 
 * When a replica hasn't received anything from the primary in some time, it detects that the primary is down.
 * If there are no commands to replicate, the primary sends keep-alive messages, such as PING, on the replication stream.
-* Leader election can be done simply by a replica connecting to the other replicas and doing the vote using RESP commands.
+* Leader election can be done simply by a replica connecting to the other replicas and requesting votes using RESP commands.
 
-We should probably add Pre-Vote mechanism to improve some splitbrain certain, described in the follow-up paper *Consensus: Bridging Theory and Practice*, https://web.stanford.edu/~ouster/cgi-bin/papers/OngaroPhD.pdf
+We should probably add the Pre-Vote mechanism to improve some splitbrain scenario, described in the follow-up paper *Consensus: Bridging Theory and Practice*, https://web.stanford.edu/~ouster/cgi-bin/papers/OngaroPhD.pdf
 
 ## Membership and configuration changes
 
