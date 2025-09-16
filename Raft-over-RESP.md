@@ -65,7 +65,7 @@ In the Raft pager, the leader sends log entries to the followers using an
 * leader's commitIndex
 * a list of log entries to append
 
-The leader includes these variables every time, becuase Raft does not rely on
+The leader includes these variables every time, becaUse Raft does not rely on
 ordered packet transmission.
 
 Valkey replication OTOH relies on a ordered packet stream using TCP (or similar
@@ -79,6 +79,8 @@ In Raft, the pair (term, log entry index) identifies an exact version of the
 dataset. In Valkey, the pair (replication ID, offset) is used for the same
 purpose. Replicas learn the replication ID and offset in the PSYNC. The
 replication ID doesn't change during the lifetime of the connection.
+
+Replication ID is a random string and a primary can understand the previous primary's replication ID to allow replicas to continue replicating after a failover. It's explained in man page **valkey-replication**(7) = https://github.com/valkey-io/valkey-doc/blob/main/topics/replication.md
 
 The replication offset is calculated by the primary and the replica
 independently by counting bytes.
