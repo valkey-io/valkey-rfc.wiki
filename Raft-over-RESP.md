@@ -110,55 +110,44 @@ Do we need to compare terms? In Raft, a follower ignores an entry if its term < 
 > :thinking: The reasoning feels a bit weak. Read section "5.4.2 Committing entries from previous terms" in the paper.
 > / Viktor
 
-### Isolation levels and write-ahead log (WAL)
+## Log compaction = RDB dump and AOF rewrite
 
-TODO: Structure this sections or remove it from this page. There are multiple possibilities. We could use exclusive locks instead of a WAL, or ignore it and let clients read get the lower isolation level [read-uncommitted](https://en.wikipedia.org/wiki/Isolation_(database_systems)#Read_uncommitted).
+Raft's log-compaction is essentially snapshotting. For us, this correspond to RDB dump and AOF rewrite.
 
-To make sure a client's can't read uncommitted writes (in the Raft sense), AKA dirty
-writes, writes that have not yet been *committed* in the Raft log need to be stored in a WAL.
-Only when a command has been committed (acknowledged by a majority of replicas)
-it can be added to the data set and made visible to other clients.
+The snapshot only contains the committed data. The entries that have been committed (acked by a majority of followers) are applied to the data set and then they can be removed from the log (as in replication backlog trimming). What's not
+committed stays in the log so that it can be overwritten after a leader election.
 
-How can we represent the WAL? Can we use the replication backlog as the WAL?
+A new leader is guaranteed to have all the committed entries from the previous term.  If the new leader doesn't have all the latest uncommitted entries from the previous leader, the followers discard these when synchronize with the new leader.
 
-In multi-exec transactions and scripts, a clients need to read their own uncommitted writes.
-It would be very surprising if they don't. Reading from the WAL can be a challenge depending on how we implement it. It would require some form of MVCC, exclusive read locking or an undo-log (apply the writes, then undo them to let other clients read the old values until the writes are acked by the replicas).
+### Write-ahead log (WAL)
 
-Incoming write commands are replicated, so they need to be added to the
-replication backlog and sent to the replicas.
+Using a WAL means that writes are written to a log, then replicated and only later, when acked by a majority of the followers, applied to the data set. As noted in the previous section, Raft requires a write-ahead log, the way the paper is written.
 
-They are however not applied to the database yet. When one or more commands are
-committed, they are applied to the dataset and a COMMIT message is added to the
-replication stream. We need to make sure we don't trim uncommitted commands when
-trimming the replication backlog. (The REPLCONF ACK mechanism already does what
-we want, almost.)
+The WAL also gives us read-committed isolation. Clients reading from the data set only see the committed (replicated) writes.
 
-TODO: We need some flag per key as well? When looking up a key, we need to check the WAL too for every command?
+How can we represent the WAL? Can we use the replication backlog as the WAL? This looks quite strait-forward, but there is one problem: Scripts and transactions need to see their own uncommitted writes.
 
-TODO: Non-deterministic commands like SPOP and EVAL. We already translate them
-to deterministic commands, e.g. SPOP to SREM, when feeding replicas. Is there
-some problem when multiple clients call SPOP on the same key before it has been
-replicated?
+Reading uncommitted writes turns out to be a non-trivial problem. There are some options:
 
-## AOF and RDB
+1. Implement complex logic for each datatype and command to read from the data set and the replication backlog combined.
+2. Use MVCC.
+3. Apply the writes to the data set immediately and undo them afterwards, and apply them again when they are committed (acked by the quorum of replicas).
+4. Don't let transactions and scripts only see their own writes.
+5. Ignore Raft's requirements and apply the writes to the data set immediately.
 
-Raft log-compaction is basically snapshotting. RDB dump and AOF rewrite.
+Options 1 and 2 seem very difficult to implement and may also make the database slow.
 
-An RDB dump of the data set only contains the committed data. What's not
-included in the RDB (uncommitted commands) is in the replication backlog.
+Options 3 might be simpler, but it's not trivial. We need to implement undo logic for each write command. For module-implemented commands, we may need to fallback to option 5.
 
-For append-only files (AOF), we have two options:
+Option 4 is very surprising and is probably a breaking change to existing scripts and transactions.
 
-1. We can decide to only add committed commands to the AOF file.
+Option 5 looks illegal! Aren't we stepping away from Raft then? Yes, we are, and if a new primary doesn't have all the writes the replicas have received from the old primary, then they will need to do a full sync, which will discarded those lost writes. This is what the plain old Valkey replication does.
 
-2. We can add uncommitted commands to it. If we do, then we need to make sure we
-   don't treat them as committed when we're reading the AOF file, unless we read
-   a COMMIT command in the log. In other words, when reading the AOF file back
-   in memory, we let the commands go through the WAL again.
+With 5, we can still provide durable writes by blocking write commands until they've been acked by the quorum, and/or let the WAIT command block until the writes are acked by the quorum, so we can provide durability guarantees.
 
-If AOF is used with appendfsync=always, indicating that the user wants to make
-sure that everything in memory is also on disk, then it may be better to use
-option 2.
+Another problem of 5 is that we expose dirty reads to clients, [read-uncommitted](https://en.wikipedia.org/wiki/Isolation_(database_systems)#Read_uncommitted). We may be able to prevent this with exclusive read locks, preventing reads of any keys that have uncommitted writes, but it may make the database very slow, so it's may not a good idea. Speed may be preferred over isolation.
+
+Side note: The above problem doesn't apply to readonly replicas. We could provide read-committed on replicas if we use a WAL for the incoming replication stream and only apply them once the they're committed.)
 
 ## Failure detection and leader election (failover)
 
@@ -172,9 +161,7 @@ We should probably add the Pre-Vote mechanism to improve some splitbrain scenari
 
 Adding and removing replicas need to be tracked in the replication stream. Raft
 uses a two-phase *joint consensus* model. During a configuration change, entries
-are replicated using both the old and the new configuration.
-
-TODO: Add more about how this works.
+are replicated using both the old and the new configuration. It means that when a replica is added or removed, the change needs to be acked by both the new and the old quorum.
 
 Leadership transfer (manual failover) is described in the follow-up paper
 *Consensus: Bridging Theory and Practice* linked above.
