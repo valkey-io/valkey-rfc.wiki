@@ -103,18 +103,26 @@ replication stream such as:
 
 Is this enough? Edit this page to comment.
 
-> :thinking: The reasoning feels a bit weak. If there are two leaders at some point in time, such as after a splitbrain scenario, don't we need to be able to tell which term is higher? Replication IDs can't be compared in this way. So maybe we need to introduce a term. Read section "5.4.2 Committing entries from previous terms" in the paper.
+If there are multiple failovers in a short time, such as in in the example in Figure 8 (page 8) in the Raft paper, the two replication IDs may not be enough to avoid a full sync.
+
+Do we need to compare terms? In Raft, a follower ignores an entry if its term < currentTerm. In Valkey replication, a replica only connects to the primary that it knows is the primary.
+
+> :thinking: The reasoning feels a bit weak. Read section "5.4.2 Committing entries from previous terms" in the paper.
 > / Viktor
 
+### Isolation levels and write-ahead log (WAL)
 
-### Write-ahead log (WAL)
+TODO: Structure this sections or remove it from this page. There are multiple possibilities. We could use exclusive locks instead of a WAL, or ignore it and let clients read get the lower isolation level [read-uncommitted](https://en.wikipedia.org/wiki/Isolation_(database_systems)#Read_uncommitted).
 
-To make sure a node doesn't expose uncommitted writes to clients, AKA dirty
-writes, commands that have not yet been *committed* need to be stored in a WAL.
+To make sure a client's can't read uncommitted writes (in the Raft sense), AKA dirty
+writes, writes that have not yet been *committed* in the Raft log need to be stored in a WAL.
 Only when a command has been committed (acknowledged by a majority of replicas)
 it can be added to the data set and made visible to other clients.
 
 How can we represent the WAL? Can we use the replication backlog as the WAL?
+
+In multi-exec transactions and scripts, a clients need to read their own uncommitted writes.
+It would be very surprising if they don't. Reading from the WAL can be a challenge depending on how we implement it. It would require some form of MVCC, exclusive read locking or an undo-log (apply the writes, then undo them to let other clients read the old values until the writes are acked by the replicas).
 
 Incoming write commands are replicated, so they need to be added to the
 replication backlog and sent to the replicas.
