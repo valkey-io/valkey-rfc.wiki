@@ -132,7 +132,7 @@ Reading uncommitted writes turns out to be a non-trivial problem. There are some
 1. Implement complex logic for each datatype and command to read from the data set and the replication backlog combined.
 2. Use MVCC.
 3. Apply the writes to the data set immediately and undo them afterwards, and apply them again when they are committed (acked by the quorum of replicas).
-4. Don't let transactions and scripts only see their own writes.
+4. Don't let transactions and scripts see their own writes.
 5. Ignore Raft's requirements and apply the writes to the data set immediately.
 
 Options 1 and 2 seem very difficult to implement and may also make the database slow.
