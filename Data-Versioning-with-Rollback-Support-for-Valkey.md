@@ -73,7 +73,7 @@ Each key maintains two values when there are uncommitted changes:
 #### State Transitions
 Keys, or data items in general, can be in one of two states:
 - **COMMITTED**: Only committed value exists, reads return this value
-- **UNCOMMITTED**: Both committed and uncommitted values exist, reads return committed value until commit completes 
+- **UNCOMMITTED**: Both committed and uncommitted values exist, reads return uncommitted value for the same client session that created it, committed value for all other clients 
 
 #### Rollback Support
 If an operation fails or needs to be rolled back:
@@ -92,6 +92,14 @@ Each key maintains both committed and uncommitted values along with state inform
 - **Committed Value**: The current visible value
 - **Uncommitted Value**: The tentative new value (null if no uncommitted changes)
 - **State**: Either COMMITTED (only committed value) or UNCOMMITTED (both values exist)
+
+#### Read-Your-Writes Semantics
+The system provides read-your-writes consistency within a client session:
+- **Same Session**: A client that writes an uncommitted value will read that uncommitted value on subsequent operations
+- **Other Sessions**: All other clients will continue to read the committed value until the uncommitted value is committed
+- **Session Tracking**: The system must track which client session created each uncommitted value
+- **Isolation**: This provides write isolation between sessions while allowing writers to see their own changes
+
 
 ### Implementation Approaches
 
@@ -150,3 +158,23 @@ In this approach, uncommitted values are stored directly alongside committed val
 **Cache Efficiency:**
 - External table offers better cache locality for commit operations but worse for individual key access
 - Co-located storage provides better cache locality for individual operations but may cause cache pollution
+
+## FAQ
+
+**Q**: Does a client read its own uncommitted writes?
+
+**A**: Yes, by default. Regular commands (GET, HGET, etc.) automatically implement read-your-writes semantics. The client session that created uncommitted values will see those values in subsequent reads, while all other clients continue to see committed values.
+
+**Q**: What happens if a module-implemented data type does not support dual-version storage?
+
+**A**: The system will automatically fall back to an external versioning approach using copy-on-write (COW) semantics. When a write operation occurs on such a data type, the system will:
+1. Create a deep copy of the current value before modification (this becomes the committed version)
+2. Allow the module to modify the original value (which becomes the uncommitted version)
+3. Store both versions using the external uncommitted table approach described in the specification
+This ensures backward compatibility with all existing modules, though with higher memory overhead compared to modules that natively support dual-versioning. Module authors should be encouraged to implement native dual-version support for optimal performance.
+
+## TODO
+
+* Add additional information about implementation strategies specific for core data-types like sorted-set, hyperlog, etc...
+* Define session tracking mechanism for read-your-writes semantics
+* Specify behavior when clients disconnect with uncommitted values
