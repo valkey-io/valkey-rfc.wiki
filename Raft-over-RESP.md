@@ -1,6 +1,12 @@
 This text compares Raft and Valkey replication with the goal identifying minimal
 changes needed to turn Valkey replication into Raft.
 
+It's based in these texts:
+
+* The Raft paper *In Search of an Understandable Consensus Algorithm*: https://raft.github.io/raft.pdf
+* The Raft follow-up *Consensus: Bridging Theory and Practice* (dissertation): https://web.stanford.edu/~ouster/cgi-bin/papers/OngaroPhD.pdf
+* Valkey replication docs (man page `valkey-replication(7)`): https://github.com/valkey-io/valkey-doc/blob/main/topics/replication.md
+
 This page focuses on a single replication stream. The Raft-based replication can
 later be used as a building block to implement unsharded or sharded clusters.
 
@@ -39,7 +45,7 @@ If the leader fails, this is how leader election makes sure that only a follower
 This ensures that only one among the most up-to-date half of the followers can
 get votes from a majority and win an election, which in turn means that the
 elected leader has all the *committed* entries. See the Raft paper for the
-complete steps and proofs of these properties: https://raft.github.io/raft.pdf
+complete steps and proofs of these properties.
 
 ## What do we already have?
 
@@ -80,7 +86,7 @@ dataset. In Valkey, the pair (replication ID, offset) is used for the same
 purpose. Replicas learn the replication ID and offset in the PSYNC. The
 replication ID doesn't change during the lifetime of the connection.
 
-Replication ID is a random string and a primary can understand the previous primary's replication ID to allow replicas to continue replicating after a failover. It's explained in man page **valkey-replication**(7) = https://github.com/valkey-io/valkey-doc/blob/main/topics/replication.md
+Replication ID is a random string and a primary can understand the previous primary's replication ID to allow replicas to continue replicating after a failover.
 
 The replication offset is calculated by the primary and the replica
 independently by counting bytes.
@@ -139,7 +145,8 @@ Reading uncommitted writes turns out to be a non-trivial problem. There are some
    This is very surprising and is probably a breaking change to existing scripts and transactions. It's not an option.
 4. Use read-behind instead of write-ahead.
 
-Option 4, write-behind, was suggested by Maddy in another discussion thread.
+Option 4, write-behind, was suggested by Maddy in another discussion thread. It seems strait-forward. An incremental approach could be to implement this write-behind idea first and change to MVCC later.
+
 It works in the following way:
 
 1. Apply the writes immediately to the data set and put the command's reply in the reply buffer, but don't send the buffer to the client yet.
@@ -148,13 +155,10 @@ It works in the following way:
 
 The key point here to achieve consistency is that we never unblock the clients unless we know that the writes are made durable. If we never get enough replica acks or if there is a failover, we disconnect the blocked clients without sending them the reply buffers.
 
-After a failover, a primary that become a replica needs to drop all the dirty writes. To do this, there are two options:
+After a failover, a primary that became a replica needs to drop all the dirty writes. To do this, there are two options:
 
-1. Flush all data and read the committed data from RDB or AOF.
-2. Flush the data and do a full sync with the new primary.
-
-The point is that we don't expose the dirty writes to the clients. If the writes are never acked by the replicas, for example if there are not enough replicas online or if there is a failover that turns this primary into a replica, we can disconnect the clients. To restore the data set to the committed state, we can 
-If there is a failover and the primary is demoted to a replica, we need to
+1. Flush the data and do a full sync with the new primary.
+2. Flush all data and read the committed data from RDB or AOF (if they don't contain dirty writes).
 
 Optionally, we can let clients read the dirty writes and get the
 [read-uncommitted](https://en.wikipedia.org/wiki/Isolation_(database_systems)#Read_uncommitted) database isolation level and avoid being blocked.
@@ -168,13 +172,13 @@ The above problem with read-your-own-writes doesn't apply to readonly replicas. 
 * If there are no commands to replicate, the primary sends keep-alive messages, such as PING, on the replication stream.
 * Leader election can be done simply by a replica connecting to the other replicas and requesting votes using RESP commands.
 
-We should probably add the Pre-Vote mechanism to improve some splitbrain scenario, described in the follow-up paper *Consensus: Bridging Theory and Practice*, https://web.stanford.edu/~ouster/cgi-bin/papers/OngaroPhD.pdf
+We should probably add the Pre-Vote mechanism to improve some splitbrain scenario, described in the follow-up paper *Consensus: Bridging Theory and Practice*.
 
 ## Membership and configuration changes
 
 Adding and removing replicas need to be tracked in the replication stream.
 The original Raft paper uses a two-phase *joint consensus* model.
-The follow-up dissertation *Consensus: Bridging Theory and Practice* (chapter 4) linked above provides a simpler method.
+The follow-up dissertation *Consensus: Bridging Theory and Practice* (chapter 4) provides a simpler method.
 Essentially, the membership change is appended to the log and acked by the followers.
 
 Leadership transfer (manual failover) is also described in the same follow-up.
