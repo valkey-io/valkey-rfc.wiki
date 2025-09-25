@@ -121,9 +121,9 @@ committed stays in the log so that it can be overwritten after a leader election
 
 A new leader is guaranteed to have all the committed entries from the previous term.  If the new leader doesn't have all the latest uncommitted entries from the previous leader, the followers discard these when synchronize with the new leader.
 
-### Write-ahead log (WAL) or read-behind?
+## Write-ahead or read-behind?
 
-With Raft, as written in the paper, a log entry (command) is replicated first. Only when it's acked by a majority of the followers, it is committed/applied to the state machine (the data set). This implicitly is effectively a write-ahead log and it's what ensures that clients can only see durable writes.
+With Raft, as written in the paper, a log entry (command) is replicated first. Only when it's acked by a majority of the followers, it is committed/applied to the state machine (the data set). This implicitly is effectively a write-ahead log (WAL) and it's what ensures that clients can only see durable writes.
 
 How can we represent the WAL? Can we use the replication backlog as the WAL? This looks quite strait-forward, but there is one problem: Scripts and transactions need to see their own uncommitted writes.
 
