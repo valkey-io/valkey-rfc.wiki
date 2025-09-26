@@ -1,7 +1,6 @@
 This text compares Raft and Valkey replication with the goal identifying minimal
 changes needed to turn Valkey replication into Raft.
-
-It's based in these texts:
+It's written as notes while reading the following texts in parallel:
 
 * The Raft paper *In Search of an Understandable Consensus Algorithm*: https://raft.github.io/raft.pdf
 * The Raft follow-up *Consensus: Bridging Theory and Practice* (dissertation): https://web.stanford.edu/~ouster/cgi-bin/papers/OngaroPhD.pdf
